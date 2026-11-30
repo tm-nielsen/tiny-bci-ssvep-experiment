@@ -3,7 +3,7 @@
 # define PROGRAM_CONSTANTS
 
 # ifndef FREQUENCIES
-#   define FREQUENCIES { 4.5f, 5.0f, 5.5f, 6.0f, 6.5f, 7.0f }
+#   define FREQUENCIES  4.5f, 5.0f, 5.5f, 6.0f, 6.5f, 7.0f
 # endif
 # define FILTER_STABILIZATION_DELAY 5.0f
 

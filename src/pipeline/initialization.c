@@ -8,7 +8,7 @@ static bool initializeTinyBCIPipelineStorage(uint8_t, uint32_t);
 static void setTinyBCIPipelineConfiguration(uint8_t, float, int, int, int);
 # if TBCI_PARADIGM_ID == TBCI_PARADIGM_SSVEP_ID
 static bool addCCANodesToTinyBCIPipeline(const float *frequencies);
-_Static_assert(sizeof((float[])FREQUENCIES) / sizeof(float) == N_CLASSES, "one frequency per class");
+_Static_assert(sizeof((float[]){FREQUENCIES}) / sizeof(float) == N_CLASSES, "one frequency per class");
 # elif TBCI_PARADIGM_ID == TBCI_PARADIGM_P300_ID
 static bool addERPNodesToTinyBCIPipeline(uint8_t channelCount);
 # elif TBCI_PARADIGM_ID == TBCI_PARADIGM_MI_ID

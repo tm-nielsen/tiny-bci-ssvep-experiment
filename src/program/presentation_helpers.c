@@ -19,7 +19,7 @@ void initializeTrialPresentation(
     setTrialEndCallback(trialEndCallback);
     setAllTrialsCompletedCallback(allTrialsCompletedCallback);
 
-    initializePresentation((float[])FREQUENCIES, N_CLASSES);
+    initializePresentation((float[]){FREQUENCIES}, N_CLASSES);
     setPresentationTarget(initialTarget);
 }
 

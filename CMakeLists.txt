@@ -159,5 +159,5 @@ else()
 
   set(SSVEP_BOX_TARGET "ssvep_box_${PROJECT_NAME}")
   add_target(${SSVEP_BOX_TARGET} src/program/main_ssvep_box.c)
-  target_compile_definitions(${SSVEP_BOX_TARGET} PRIVATE N_CLASSES=4 "FREQUENCIES={4.5f,5.0f,5.5f,6.0f}")
+  target_compile_definitions(${SSVEP_BOX_TARGET} PRIVATE N_CLASSES=4 FREQUENCIES=4.5f,5.0f,5.5f,6.0f)
 endif()
