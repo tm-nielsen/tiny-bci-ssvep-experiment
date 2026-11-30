@@ -26,6 +26,8 @@ static float refreshRate = 60.0f;
 
 static bool stimulusEnabled = true;
 static bool textureEnabled = true;
+static uint16_t rowCount;
+
 
 // ---
 # ifndef MIN
@@ -48,9 +50,9 @@ static void initializeWindow(void)
     SetWindowMinSize(MINIMUM_WINDOW_WIDTH, MINIMUM_WINDOW_HEIGHT);
 
     renderTarget = LoadRenderTexture(RENDER_WIDTH, RENDER_HEIGHT);
+    renderTexture = renderTarget.texture;
     SetTextureFilter(renderTexture, TEXTURE_FILTER_POINT);
 
-    renderTexture = renderTarget.texture;
     renderTextureRect = (Rectangle){ 0, 0, RENDER_WIDTH, -RENDER_HEIGHT };
     //SetTextureFilter(renderTexture, TEXTURE_FILTER_BILINEAR);
 
@@ -71,17 +73,13 @@ static void initializePresenters(const float *pFrequencies, uint16_t pFrequencyC
     frequencies = malloc(memorySize);
     memcpy(frequencies, pFrequencies, memorySize);
 
-    columnCount = frequencyCount / ROW_COUNT;
-    float width = getGridSize(SAFE_AREA_X, columnCount);
-    float height = getGridSize(SAFE_AREA_Y, ROW_COUNT);
+    rowCount    = (uint16_t)MIN(ROW_COUNT, frequencyCount);
+    columnCount = (uint16_t)((frequencyCount + rowCount - 1) / rowCount);   // round up
 
-    presenterSpacing = (Rectangle)
-    {
-        width + GRID_GAP,
-        height + GRID_GAP,
-        width,
-        height
-    };
+    float width  = getGridSize(SAFE_AREA_X, columnCount);
+    float height = getGridSize(SAFE_AREA_Y, rowCount);
+
+    presenterSpacing = (Rectangle){ width + GRID_GAP, height + GRID_GAP, width, height };
 }
 
 void initializeGaborPatches()
