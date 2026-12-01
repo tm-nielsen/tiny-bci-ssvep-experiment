@@ -24,7 +24,7 @@
 #   include <unistd.h>
 # endif
 
-static const float STIMULUS_FREQUENCIES[N_FREQS] = FREQUENCIES;
+static const float STIMULUS_FREQUENCIES[N_CLASSES] = {FREQUENCIES};
 static const uint32_t TRIAL_DURATION_SECONDS = 30;
 
 # define MARKER_STREAM_NAME "Tiny_BCI_Experiment_Markers"
@@ -183,7 +183,7 @@ static void runTrial(uint16_t target, uint32_t trial)
 
     printf(
         "\nTrial %u/%u: look at the %.2f Hz stimulus. Press S to start, Q to quit.\n",
-        trial, N_FREQS, STIMULUS_FREQUENCIES[target]
+        trial, N_CLASSES, STIMULUS_FREQUENCIES[target]
     );
     pushMarker("stimulus_selected", trial, target, STIMULUS_FREQUENCIES[target], 0);
     if (!waitForStartKey()) return;
@@ -240,14 +240,14 @@ int main(void)
     );
 
     seedRandomizationWithCurrentTime();
-    uint16_t targets[N_FREQS];
-    randomizeTargetOrder(targets, N_FREQS);
+    uint16_t targets[N_CLASSES];
+    randomizeTargetOrder(targets, N_CLASSES);
 
     experimentStarted = true;
     pushMarker("experiment_start", 0, -1, 0.0f, 0);
     configureTerminalInput();
 
-    for (uint32_t trial = 1; trial <= N_FREQS && !quitRequested; trial++)
+    for (uint32_t trial = 1; trial <= N_CLASSES && !quitRequested; trial++)
     {
         runTrial(targets[trial - 1], trial);
     }

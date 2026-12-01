@@ -18,10 +18,15 @@ endif()
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin)
 
-include(cmake/TinyBCI.cmake)
+if(NOT DEFINED ONNXRUNTIME_ROOT AND EXISTS "${CMAKE_SOURCE_DIR}/ONNX_RUNTIME/include/onnxruntime_c_api.h")
+  set(ONNXRUNTIME_ROOT "${CMAKE_SOURCE_DIR}/ONNX_RUNTIME")
+endif()
 include(cmake/TinyBCIConfig.cmake)
-include(cmake/OnnxRuntime.cmake)
+include(cmake/TinyBCI.cmake)
 include_directories(${CMAKE_BINARY_DIR}/generated)
+if(TBCI_WITH_ONNX)
+  include_directories("${CMAKE_SOURCE_DIR}/ONNX_RUNTIME/include")
+endif()
 
 # --- sources that build everywhere
 

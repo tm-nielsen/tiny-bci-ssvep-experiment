@@ -22,6 +22,7 @@ int initializeTinyBCIPipeline(const float *classes, uint8_t channelCount, uint32
     if (!initializeTinyBCIPipelineStorage(channelCount, sampleRate)) return -1;
 
 # if TBCI_PARADIGM_ID == TBCI_PARADIGM_SSVEP_ID
+    _Static_assert(N_CLASSES <= TBCI_CCA_MAX_FREQS, "more SSVEP frequencies than TBCI_CCA_MAX_FREQS");
     setTinyBCIPipelineConfiguration(channelCount, (float)sampleRate, TBCI_PARADIGM_SSVEP, SEG_MODE_SLIDING, WINDOW_OVERLAP_MS);
     if (!addCCANodesToTinyBCIPipeline(classes)) return -1;
 # elif TBCI_PARADIGM_ID == TBCI_PARADIGM_P300_ID
@@ -147,9 +148,9 @@ static bool addERPNodesToTinyBCIPipeline(uint8_t channelCount)
     }
 
     trialCycleConfiguration.n_stimuli  = N_CLASSES;
-    trialCycleConfiguration.max_reps   = 5;
-    trialCycleConfiguration.p_stop     = 0.95f;
-    trialCycleConfiguration.idle_prior = 0.5f;
+    trialCycleConfiguration.max_reps   = 3;
+    trialCycleConfiguration.p_stop     = 0.90f;
+    trialCycleConfiguration.idle_prior = 0.15f;
     trialCycleConfiguration.llr_scale  = 1.0f;
     s = tc_init(&trialCycleNode, &trialCycleConfiguration);
     if (s != TBCI_OK) { fprintf(stderr, "TrialCycle init failed: %d\n", s); return false; }
@@ -158,6 +159,66 @@ static bool addERPNodesToTinyBCIPipeline(uint8_t channelCount)
     group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&bandpassNode);
     group_add_node(&tbciContext.decoder.group,       (TBCI_Node *)&labelEncoderNode);
     group_add_node(&tbciContext.decoder.group,       (TBCI_Node *)&onnxModel);
+    group_add_node(&tbciContext.decoder.group,       (TBCI_Node *)&trialCycleNode);
+    return true;
+}
+# endif
+
+# if TBCI_PARADIGM_ID == TBCI_PARADIGM_P300_FT_ID
+# define HEAD_TRAIN_CAPACITY 600   /* calibration epochs kept for fitting: one per flash */
+
+static bool addERPFineTuneNodesToTinyBCIPipeline(uint8_t channelCount)
+{
+    /* notch, bandpass, label encoder (binarize_target = true): as in the P300 version */
+
+    /* backbone: the model exported without its classifier */
+    char modelPath[TBCI_ONNX_MAX_PATH_LEN];
+    if (!tbci_resolve_asset_path(TBCI_MODEL_PATH, modelPath, sizeof(modelPath)))
+    { fprintf(stderr, "model not found: %s\n", modelPath); return false; }
+    snprintf(onnxModelConfiguration.model_path, TBCI_ONNX_MAX_PATH_LEN, "%s", modelPath);
+    snprintf(onnxModelConfiguration.output_name, sizeof(onnxModelConfiguration.output_name), "embedding");
+    onnxModelConfiguration.output_mode = TBCI_OUTPUT_EMBEDDING;
+    TBCI_Status s = onnx_model_init(&onnxModel, &onnxModelConfiguration, &tbciContext);
+    if (s != TBCI_OK) { fprintf(stderr, "backbone init failed: %d\n", s); return false; }
+
+    if (onnxModel.input_size != (size_t)channelCount * totalFrames)
+    { fprintf(stderr, "backbone input %zu does not match %u x %zu\n", onnxModel.input_size, channelCount, totalFrames); return false; }
+
+    size_t embedding = onnxModel.output_size;
+    if (embedding > TBCI_MAX_SEQ_NEURONS)
+    { fprintf(stderr, "embedding %zu > TBCI_MAX_SEQ_NEURONS %d\n", embedding, TBCI_MAX_SEQ_NEURONS); return false; }
+
+    /* head: learns from the calibration block's embeddings */
+    headTrials = malloc(HEAD_TRAIN_CAPACITY * embedding * sizeof(float));
+    headLabels = malloc(HEAD_TRAIN_CAPACITY * sizeof(uint16_t));
+    if (headTrials == NULL || headLabels == NULL) { fprintf(stderr, "out of memory for the head\n"); return false; }
+
+    headConfiguration = (TBCI_SequentialConfig){
+        .n_layers       = 1,
+        .layer_sizes    = { embedding, 1 },
+        .weight_init    = TBCI_INIT_XAVIER,
+        .seed           = 1,                     /* reproducible fits */
+        .output_mode    = TBCI_OUTPUT_SIGMOID,   /* P(target), like the full model */
+        .learning_rate  = 0.01f,
+        .grad_clip      = 1.0f,
+        .weight_decay   = 1e-3f,
+        .pos_weight     = 0.0f,                  /* auto: balances 1 target vs 5 non-targets */
+        .fit_epochs     = 30,
+        .n_folds        = 5,
+        .train_trials   = headTrials,
+        .train_labels   = headLabels,
+        .train_capacity = HEAD_TRAIN_CAPACITY,
+    };
+    s = seq_init(&headModel, &headConfiguration, &tbciContext);
+    if (s != TBCI_OK) { fprintf(stderr, "head init failed: %d\n", s); return false; }
+
+    /* trial cycle: as in the P300 version */
+
+    group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&notchNode);
+    group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&bandpassNode);
+    group_add_node(&tbciContext.decoder.group,       (TBCI_Node *)&labelEncoderNode);
+    group_add_node(&tbciContext.decoder.group,       (TBCI_Node *)&onnxModel);
+    group_add_node(&tbciContext.decoder.group,       (TBCI_Node *)&headModel);
     group_add_node(&tbciContext.decoder.group,       (TBCI_Node *)&trialCycleNode);
     return true;
 }

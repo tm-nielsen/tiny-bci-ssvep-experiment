@@ -10,7 +10,7 @@ uint64_t getTimestamp(void) { return getCurrentMicrosecondTimestamp(); }
 
 uint64_t pushTriggerWithTimestamp(uint16_t value, uint64_t timestamp)
 {
-    printf("%" PRIu64 " | Pushing trigger : %u\n", timestamp, value);
+    //printf("%" PRIu64 " | Pushing trigger : %u\n", timestamp, value);
 
     TBCI_Trigger trigger = {
         .timestamp_us = timestamp,
