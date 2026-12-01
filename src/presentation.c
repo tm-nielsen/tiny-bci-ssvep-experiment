@@ -35,9 +35,11 @@ static Vector2 gridOffset;
 #   define MIN(a, b) ((a) < (b) ? (a) : (b))
 # endif
 
-static float getGridSize(float safeArea, uint16_t itemCount)
+static float squareSideFor(uint16_t rows, uint16_t cols)
 {
-    return (safeArea - (GRID_GAP * (itemCount - 1))) / itemCount;
+    float sideX = SAFE_AREA_X / (cols + (cols - 1) * GRID_GAP_RATIO);
+    float sideY = SAFE_AREA_Y / (rows + (rows - 1) * GRID_GAP_RATIO);
+    return MIN(sideX, sideY);
 }
 
 static void initializeWindow(void)
@@ -77,15 +79,19 @@ static void initializePresenters(const float *pFrequencies, uint16_t pFrequencyC
     rowCount    = (uint16_t)MIN(ROW_COUNT, frequencyCount);
     columnCount = (uint16_t)((frequencyCount + rowCount - 1) / rowCount);
 
-    float width  = getGridSize(SAFE_AREA_X, columnCount);
-    float height = getGridSize(SAFE_AREA_Y, rowCount);
-    float side   = MIN(width, height);          // square: the smaller side wins
+    float side = 0.0f;
+    for (uint16_t rows = 1; rows <= MIN(ROW_COUNT, frequencyCount); rows++)
+    {
+        uint16_t cols = (uint16_t)((frequencyCount + rows - 1) / rows);
+        float s = squareSideFor(rows, cols);
+        if (s > side) { side = s; rowCount = rows; columnCount = cols; }
+    }
 
-    presenterSpacing = (Rectangle){ side + GRID_GAP, side + GRID_GAP, side, side };
+    float gap = side * GRID_GAP_RATIO;
+    presenterSpacing = (Rectangle){ side + gap, side + gap, side, side };
 
-    // centre the grid in the safe area
-    float gridWidth  = columnCount * side + (columnCount - 1) * GRID_GAP;
-    float gridHeight = rowCount    * side + (rowCount    - 1) * GRID_GAP;
+    float gridWidth  = columnCount * side + (columnCount - 1) * gap;
+    float gridHeight = rowCount    * side + (rowCount    - 1) * gap;
     gridOffset = (Vector2){ (SAFE_AREA_X - gridWidth) / 2, (SAFE_AREA_Y - gridHeight) / 2 };
 }
 

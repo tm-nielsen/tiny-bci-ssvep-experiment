@@ -15,6 +15,7 @@
 # define MARGIN_BOTTOM 50
 # define MARGIN_SIDE 50
 # define GRID_GAP 100
+# define GRID_GAP_RATIO 0.4f   // gap = 25% of the square's side
 
 # define SAFE_AREA_X (RENDER_WIDTH - 2 * MARGIN_SIDE)
 # define SAFE_AREA_Y (RENDER_HEIGHT - (MARGIN_TOP + MARGIN_BOTTOM))

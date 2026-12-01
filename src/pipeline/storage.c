@@ -63,7 +63,7 @@ TBCI_LabelEncoderConfig labelEncoderConfiguration;
 TBCI_TrialCycleNode     trialCycleNode;
 TBCI_TrialCycleConfig   trialCycleConfiguration;
 # if TBCI_WITH_ONNX
-#   include "<header that declares TBCI_ONNXModel>"
+#   include "nodes/decoder/tbci_onnx_model.h"
 TBCI_ONNXModel       onnxModel;
 TBCI_ONNXModelConfig onnxModelConfiguration;
 # endif
@@ -76,8 +76,9 @@ bool allocateDynamicStorage(uint8_t channelCount, uint32_t sampleRate)
     signalStorage = malloc(signalStorageSize);
     processedSignalStorage = malloc(signalStorageSize);
 
-    totalFrames = (size_t)sampleRate * WINDOW_LENGTH_MS / 1000;
-    size_t epochPoolSize = EPOCH_CAPACITY * totalFrames * channelCount * sizeof(float);
+    totalFrames = (size_t)(sampleRate * WINDOW_LENGTH_MS / 1000);
+    size_t epochPoolCapacity = EPOCH_CAPACITY * totalFrames * channelCount;
+    size_t epochPoolSize = epochPoolCapacity * sizeof(float);
     epochPool = malloc(epochPoolSize);
     featuresPool = malloc(epochPoolSize);
     outputPool = malloc(epochPoolSize);

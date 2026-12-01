@@ -10,6 +10,7 @@
 # include "nodes/decoder/tbci_label_encoder_node.h"
 # include "nodes/decoder/tbci_trial_averaging_node.h"
 # include "nodes/decoder/tbci_trial_cycle_node.h"
+# include "tbci_build_config.h"
 
 # define SIG_CAPACITY 1024
 # define TRIG_CAPACITY 32
@@ -18,8 +19,6 @@
 # else
 # define EPOCH_CAPACITY 8
 # endif
-# define WINDOW_LENGTH_MS 2000
-# define WINDOW_OVERLAP_MS 1900
 
 // ---
 
