@@ -27,6 +27,7 @@ static float refreshRate = 60.0f;
 static bool stimulusEnabled = true;
 static bool textureEnabled = true;
 static uint16_t rowCount;
+static Vector2 gridOffset;
 
 
 // ---
@@ -74,12 +75,18 @@ static void initializePresenters(const float *pFrequencies, uint16_t pFrequencyC
     memcpy(frequencies, pFrequencies, memorySize);
 
     rowCount    = (uint16_t)MIN(ROW_COUNT, frequencyCount);
-    columnCount = (uint16_t)((frequencyCount + rowCount - 1) / rowCount);   // round up
+    columnCount = (uint16_t)((frequencyCount + rowCount - 1) / rowCount);
 
     float width  = getGridSize(SAFE_AREA_X, columnCount);
     float height = getGridSize(SAFE_AREA_Y, rowCount);
+    float side   = MIN(width, height);          // square: the smaller side wins
 
-    presenterSpacing = (Rectangle){ width + GRID_GAP, height + GRID_GAP, width, height };
+    presenterSpacing = (Rectangle){ side + GRID_GAP, side + GRID_GAP, side, side };
+
+    // centre the grid in the safe area
+    float gridWidth  = columnCount * side + (columnCount - 1) * GRID_GAP;
+    float gridHeight = rowCount    * side + (rowCount    - 1) * GRID_GAP;
+    gridOffset = (Vector2){ (SAFE_AREA_X - gridWidth) / 2, (SAFE_AREA_Y - gridHeight) / 2 };
 }
 
 void initializeGaborPatches()
@@ -110,8 +117,8 @@ static Vector2 getGridOrigin(uint16_t index)
 
     return (Vector2)
     {
-        MARGIN_SIDE + presenterSpacing.x * rowIndex,
-        MARGIN_TOP + presenterSpacing.y * columnIndex
+        MARGIN_SIDE + gridOffset.x + presenterSpacing.x * rowIndex,
+        MARGIN_TOP + gridOffset.y + presenterSpacing.y * columnIndex
     };
 }
 
