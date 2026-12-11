@@ -3,6 +3,7 @@
 # define STORAGE
 
 # include "tbci_context.h"
+# include "nodes/preprocessing/tbci_resample_node.h"
 # include "nodes/preprocessing/tbci_bandpass_node.h"
 # include "nodes/preprocessing/tbci_notch_node.h"
 # include "nodes/features/tbci_cca_node.h"
@@ -73,6 +74,8 @@ extern size_t referenceSignalsCapacity;
 extern float *refSignals;
 
 // Nodes
+extern TBCI_ResampleNode res_node;
+extern TBCI_ResampleConfig res_config;
 extern TBCI_NotchNode notchNode;
 extern TBCI_NotchConfig notchConfiguration;
 extern TBCI_BandpassNode bandpassNode;

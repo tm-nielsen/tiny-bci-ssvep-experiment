@@ -32,7 +32,17 @@ static void sendMessage(BCILinkMessage message)
     message.sequence = txSequence++;
     uint8_t frame[BCI_LINK_FRAME_SIZE];
     encodeBCILinkFrame(&message, frame);
-    serialWrite(&source.handle, frame, BCI_LINK_FRAME_SIZE);
+
+    size_t sent = 0;
+    uint64_t deadline = getCurrentMicrosecondTimestamp() + 20000;   // 20 ms
+    while (sent < BCI_LINK_FRAME_SIZE && getCurrentMicrosecondTimestamp() < deadline)
+    {
+        int n = serialWrite(&source.handle, frame + sent, BCI_LINK_FRAME_SIZE - sent);
+        if (n > 0) sent += (size_t)n;
+    }
+    if (sent < BCI_LINK_FRAME_SIZE)
+        fprintf(stderr, "engine link: message %u sent %zu of %d bytes\n",
+                message.type, sent, BCI_LINK_FRAME_SIZE);
 }
 
 static void queueInference(const BCILinkInference *received)
@@ -41,8 +51,8 @@ static void queueInference(const BCILinkInference *received)
     memset(slot, 0, sizeof(*slot));
 
     // Wire labels are 1-based (as in the CSV); TinyBCIInference is 0-based.
-    slot->inference.predictedLabel = (uint16_t)(received->predictedLabel - 1);
-    slot->inference.targetLabel = (uint16_t)(received->trueLabel - 1);
+    slot->inference.predictedLabel = (int16_t)((int)received->predictedLabel - 1);
+    slot->inference.targetLabel = (int16_t)((int)received->trueLabel - 1);
     slot->inference.confidence = received->confidence;
     for (uint8_t i = 0; i < received->classCount && i < N_OUTPUTS; i++)
         slot->inference.confidences[i] = received->probabilities[i];

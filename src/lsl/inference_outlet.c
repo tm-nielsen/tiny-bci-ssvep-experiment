@@ -14,7 +14,7 @@ void openLslInferenceOutlet(void)
     );
 }
 
-void pushLslInference(const TinyBCIInference *inference, uint64_t microsecondTimestamp, uint16_t targetLabel)
+void pushLslInference(const TinyBCIInference *inference, uint64_t microsecondTimestamp, int16_t targetLabel)
 {
     double sample[INFERENCE_STREAM_CHANNEL_COUNT];
     sample[0] = (double)inference->predictedLabel;

@@ -20,7 +20,7 @@
 # define INFERENCE_STREAM_PREDICATE "type='" INFERENCE_STREAM_TYPE "'"
 
 void openLslInferenceOutlet(void);
-void pushLslInference(const TinyBCIInference *inference, uint64_t microsecondTimestamp, uint16_t targetLabel);
+void pushLslInference(const TinyBCIInference *inference, uint64_t microsecondTimestamp, int16_t targetLabel);
 void closeLslInferenceOutlet(void);
 
 bool doesLslInferenceOutletHaveConsumers(void);
