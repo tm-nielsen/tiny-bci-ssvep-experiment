@@ -100,7 +100,7 @@ static bool addCCANodesToTinyBCIPipeline(const float *frequencies)
     cca_init(&ccaNode, &ccaConfiguration, refSignals, referenceSignalsCapacity);
 
     ccaModelConfiguration.n_freqs     = N_CLASSES;
-    ccaModelConfiguration.min_excess  = 0.15f;
+    ccaModelConfiguration.min_excess  = 0.2f;
     ccaModelConfiguration.excess_temp = 0.05f;
     TBCI_Status s = cca_model_init(&ccaModel, &ccaModelConfiguration);
     if (s != TBCI_OK) { fprintf(stderr, "cca_model_init failed: %d\n", s); return false; }
@@ -169,7 +169,24 @@ static bool addERPNodesToTinyBCIPipeline(uint8_t channelCount)
 
 static bool addERPFineTuneNodesToTinyBCIPipeline(uint8_t channelCount)
 {
+    TBCI_Status s;
     /* notch, bandpass, label encoder (binarize_target = true): as in the P300 version */
+    s = resample_init(&res_node, &res_config);
+    if (s != TBCI_OK) {
+        printf("resample_init failed: %d\n", s);
+        return false;
+    }
+    notchConfiguration.freq_hz = NOTCH_FREQ;
+    notchConfiguration.q_factor = 10.0f;
+    notchConfiguration.n_harmonics = 1;
+    notch_init(&notchNode, &notchConfiguration);
+
+    bp_configure(&bandpassConfiguration, 1.0f, 15.0f, 3);
+    bp_init(&bandpassNode, &bandpassConfiguration);
+
+    labelEncoderConfiguration.binarize_target = true;
+    s = le_init(&labelEncoderNode, &labelEncoderConfiguration);
+    if (s != TBCI_OK) { fprintf(stderr, "LabelEncoder init failed: %d\n", s); return false; }
 
     /* backbone: the model exported without its classifier */
     char modelPath[TBCI_ONNX_MAX_PATH_LEN];
@@ -178,7 +195,7 @@ static bool addERPFineTuneNodesToTinyBCIPipeline(uint8_t channelCount)
     snprintf(onnxModelConfiguration.model_path, TBCI_ONNX_MAX_PATH_LEN, "%s", modelPath);
     snprintf(onnxModelConfiguration.output_name, sizeof(onnxModelConfiguration.output_name), "embedding");
     onnxModelConfiguration.output_mode = TBCI_OUTPUT_EMBEDDING;
-    TBCI_Status s = onnx_model_init(&onnxModel, &onnxModelConfiguration, &tbciContext);
+    s = onnx_model_init(&onnxModel, &onnxModelConfiguration, &tbciContext);
     if (s != TBCI_OK) { fprintf(stderr, "backbone init failed: %d\n", s); return false; }
 
     if (onnxModel.input_size != (size_t)channelCount * totalFrames)
@@ -213,7 +230,15 @@ static bool addERPFineTuneNodesToTinyBCIPipeline(uint8_t channelCount)
     if (s != TBCI_OK) { fprintf(stderr, "head init failed: %d\n", s); return false; }
 
     /* trial cycle: as in the P300 version */
+    trialCycleConfiguration.n_stimuli  = N_CLASSES;
+    trialCycleConfiguration.max_reps   = 3;
+    trialCycleConfiguration.p_stop     = 0.90f;
+    trialCycleConfiguration.idle_prior = 0.15f;
+    trialCycleConfiguration.llr_scale  = 1.0f;
+    s = tc_init(&trialCycleNode, &trialCycleConfiguration);
+    if (s != TBCI_OK) { fprintf(stderr, "TrialCycle init failed: %d\n", s); return false; }
 
+    group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&res_node);
     group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&notchNode);
     group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&bandpassNode);
     group_add_node(&tbciContext.decoder.group,       (TBCI_Node *)&labelEncoderNode);

@@ -48,6 +48,8 @@ size_t referenceSignalsCapacity = 0;
 float *refSignals = NULL;
 
 
+TBCI_ResampleNode res_node;
+TBCI_ResampleConfig res_config;
 TBCI_NotchNode notchNode;
 TBCI_NotchConfig notchConfiguration;
 TBCI_BandpassNode bandpassNode;
