@@ -48,8 +48,10 @@ size_t referenceSignalsCapacity = 0;
 float *refSignals = NULL;
 
 
-TBCI_ResampleNode res_node;
-TBCI_ResampleConfig res_config;
+TBCI_ResampleNode resampleNode;
+TBCI_ResampleConfig resampleConfig;
+TBCI_ChanPickNode chanPickNode;
+TBCI_ChanPickConfig chanPickConfig;
 TBCI_NotchNode notchNode;
 TBCI_NotchConfig notchConfiguration;
 TBCI_BandpassNode bandpassNode;
@@ -78,7 +80,7 @@ bool allocateDynamicStorage(uint8_t channelCount, uint32_t sampleRate)
     signalStorage = malloc(signalStorageSize);
     processedSignalStorage = malloc(signalStorageSize);
 
-    totalFrames = (size_t)(sampleRate * WINDOW_LENGTH_MS / 1000);
+    totalFrames = (size_t)(TBCI_EPOCH_SRATE(sampleRate) * WINDOW_LENGTH_MS / 1000);
     size_t epochPoolCapacity = EPOCH_CAPACITY * totalFrames * channelCount;
     size_t epochPoolSize = epochPoolCapacity * sizeof(float);
     epochPool = malloc(epochPoolSize);

@@ -19,6 +19,7 @@ static ProgramMode programMode;
 # define IF_PRESENTATION_ONLY(code) if(programMode == PRESENTATION_ONLY) { code }
 # define IF_PRESENTATION_ONLY_SERIAL(code) if(programMode == PRESENTATION_ONLY_SERIAL) { code }
 
+static int16_t currentTarget = -1;   // 0-based, -1 = idle / between trials
 
 ProgramMode promptProgramModeSelection(void)
 {
@@ -56,6 +57,8 @@ static void connectToSerialEngine(void)
 
 static void onTrialStart(uint16_t target)
 {
+    currentTarget = target;
+
     IF_STANDALONE(
         uint64_t triggerTimestamp = pushTrigger(target + 1);
         notifyInferenceLoggerOfNewTarget(target, triggerTimestamp);
@@ -68,6 +71,8 @@ static void onTrialStart(uint16_t target)
 
 static void onTrialEnd(uint16_t nextTarget)
 {
+    currentTarget = -1;
+
     IF_STANDALONE(pushTrigger(TRIAL_END_CODE);)
     IF_PRESENTATION_ONLY_SERIAL(pushSerialEngineTrigger(TRIAL_END_CODE);)
     pushLslTrigger(TRIAL_END_CODE);
@@ -170,6 +175,7 @@ void updateProgram(void)
 {
     if (allTrialsCompleted)
     {
+        IF_PRESENTATION_ONLY_SERIAL(updateSerialEngine();)
         drawMessageScreen("Experiment Complete");
         return;
     }

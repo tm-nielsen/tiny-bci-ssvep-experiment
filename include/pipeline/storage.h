@@ -4,6 +4,7 @@
 
 # include "tbci_context.h"
 # include "nodes/preprocessing/tbci_resample_node.h"
+# include "nodes/preprocessing/tbci_channels_pick_node.h"
 # include "nodes/preprocessing/tbci_bandpass_node.h"
 # include "nodes/preprocessing/tbci_notch_node.h"
 # include "nodes/features/tbci_cca_node.h"
@@ -14,11 +15,11 @@
 # include "tbci_build_config.h"
 
 # define SIG_CAPACITY 1024
-# define TRIG_CAPACITY 32
+# define TRIG_CAPACITY 64
 # ifdef TBCI_PICO
 # define EPOCH_CAPACITY 2
 # else
-# define EPOCH_CAPACITY 8
+//# define EPOCH_CAPACITY 8
 # endif
 
 // ---
@@ -74,8 +75,10 @@ extern size_t referenceSignalsCapacity;
 extern float *refSignals;
 
 // Nodes
-extern TBCI_ResampleNode res_node;
-extern TBCI_ResampleConfig res_config;
+extern TBCI_ResampleNode resampleNode;
+extern TBCI_ResampleConfig resampleConfig;
+extern TBCI_ChanPickNode chanPickNode;
+extern TBCI_ChanPickConfig chanPickConfig;
 extern TBCI_NotchNode notchNode;
 extern TBCI_NotchConfig notchConfiguration;
 extern TBCI_BandpassNode bandpassNode;

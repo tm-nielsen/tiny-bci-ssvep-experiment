@@ -16,7 +16,7 @@ static void onFrame(
         fprintf(stderr, "Error: EEG outlet is NULL\n");
         return;
     }
-    double ageSeconds = (double)(getTimestamp() - frame->timestamp_us) / 1000000.0;
+    double ageSeconds = (double)((int64_t)getTimestamp() - (int64_t)frame->timestamp_us) / 1000000.0;
 
     lsl_push_sample_ft(outlet, samples, lsl_local_clock() - ageSeconds);
 }

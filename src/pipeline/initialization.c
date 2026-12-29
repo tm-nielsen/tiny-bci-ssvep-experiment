@@ -48,14 +48,18 @@ static bool initializeTinyBCIPipelineStorage(uint8_t channelCount, uint32_t samp
     if (!allocateDynamicStorage(channelCount, sampleRate)) return false;
 
     sb_init(&signalBuffer, signalStorage, signalTimestamps, signalIndices, SIG_CAPACITY, channelCount);
-    sb_init(&processedSignalBuffer, processedSignalStorage, processedSignalTimestamps, processedSignalIndices, SIG_CAPACITY, channelCount);
+    /* the processed buffer holds what the preprocessing writes: the picked channels only.
+       Epochs are copied out of it frame by frame, so its width must equal the epoch width
+       (TBCI_EPOCH_CHANNELS); 8 wide with 6-channel epoch slots overruns every slot by 2 x frames floats. */
+    uint8_t epochChannels = TBCI_EPOCH_CHANNELS(channelCount);
+    sb_init(&processedSignalBuffer, processedSignalStorage, processedSignalTimestamps, processedSignalIndices, SIG_CAPACITY, epochChannels);
     tq_init(&triggerQueue, triggerStorage, TRIG_CAPACITY);
     eq_init(&epochQueue, epochStorage, EPOCH_CAPACITY, totalFrames);
-    eq_configure(&epochQueue, epochPool, channelCount);
+    eq_configure(&epochQueue, epochPool, epochChannels);
     eq_init(&featuresQueue, featuresStorage, EPOCH_CAPACITY, totalFrames);
-    eq_configure(&featuresQueue, featuresPool, channelCount);
+    eq_configure(&featuresQueue, featuresPool, epochChannels);
     eq_init(&outputQueue, outputStorage, EPOCH_CAPACITY, totalFrames);
-    eq_configure(&outputQueue, outputPool, channelCount);
+    eq_configure(&outputQueue, outputPool, epochChannels);
 
     tbciInputs.signal = &signalBuffer;
     tbciInputs.triggers = &triggerQueue;
@@ -68,7 +72,7 @@ static void setTinyBCIPipelineConfiguration(uint8_t channelCount, float sampleRa
 {
     tbciConfiguration.paradigm = paradigm;
     tbciConfiguration.nominal_srate = sampleRate;
-    tbciConfiguration.target_srate = sampleRate;
+    tbciConfiguration.target_srate = (float)TBCI_EPOCH_SRATE(sampleRate);
     tbciConfiguration.n_channels = channelCount;
     tbciConfiguration.window_length_ms = WINDOW_LENGTH_MS;
     tbciConfiguration.mode = mode;
@@ -79,20 +83,38 @@ static void setTinyBCIPipelineConfiguration(uint8_t channelCount, float sampleRa
     tbciConfiguration.use_preprocessing = true;
     tbciConfiguration.use_feature_extraction = true;
     tbciConfiguration.use_decoder = true;
-    tbciConfiguration.log_enabled = false; /* set true to enable CSV logging */
+    tbciConfiguration.log_enabled = true; /* set true to enable CSV logging */
     tbciConfiguration.log_processed = false; /* set true to enable logging of preprocessed data */
 }
 
 # if TBCI_PARADIGM_ID == TBCI_PARADIGM_SSVEP_ID
 static bool addCCANodesToTinyBCIPipeline(const float *frequencies)
 {
+    TBCI_Status s;
+    chanPickConfig.n_selected = TBCI_N_PICKED;
+    static const int chs[] = { TBCI_PICK_CHANNELS };
+    for (size_t i = 0; i < TBCI_N_PICKED; i++) chanPickConfig.selected_channels[i] = chs[i];
+    s = chanpick_init(&chanPickNode, &chanPickConfig);
+    if (s != TBCI_OK) {
+        printf("chanpcik_init failed: %d\n", s);
+        return false;
+    }
+
+    s = resample_init(&resampleNode, &resampleConfig);
+    if (s != TBCI_OK) {
+        printf("resample_init failed: %d\n", s);
+        return false;
+    }
+
     notchConfiguration.freq_hz = NOTCH_FREQ;
     notchConfiguration.q_factor = 10.0f;
     notchConfiguration.n_harmonics = 1;
-    notch_init(&notchNode, &notchConfiguration);
+    s = notch_init(&notchNode, &notchConfiguration);
+    if (s != TBCI_OK) { fprintf(stderr, "notch_init failed: %d\n", s); return false; }
 
     bp_configure(&bandpassConfiguration, 2.0f, 45.0f, 3);
-    bp_init(&bandpassNode, &bandpassConfiguration);
+    s = bp_init(&bandpassNode, &bandpassConfiguration);
+    if (s != TBCI_OK) { fprintf(stderr, "bp_init failed: %d\n", s); return false; }
 
     ccaConfiguration.n_freqs = N_CLASSES;
     ccaConfiguration.n_harmonics = N_HARMONICS;
@@ -102,9 +124,11 @@ static bool addCCANodesToTinyBCIPipeline(const float *frequencies)
     ccaModelConfiguration.n_freqs     = N_CLASSES;
     ccaModelConfiguration.min_excess  = 0.2f;
     ccaModelConfiguration.excess_temp = 0.05f;
-    TBCI_Status s = cca_model_init(&ccaModel, &ccaModelConfiguration);
+    s = cca_model_init(&ccaModel, &ccaModelConfiguration);
     if (s != TBCI_OK) { fprintf(stderr, "cca_model_init failed: %d\n", s); return false; }
 
+    group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&chanPickNode);
+    group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&resampleNode);
     group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&notchNode);
     group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&bandpassNode);
     group_add_node(&tbciContext.features.group,      (TBCI_Node *)&ccaNode);
@@ -116,16 +140,38 @@ static bool addCCANodesToTinyBCIPipeline(const float *frequencies)
 # if TBCI_PARADIGM_ID == TBCI_PARADIGM_P300_ID
 static bool addERPNodesToTinyBCIPipeline(uint8_t channelCount)
 {
+    TBCI_Status s;
+
+    _Static_assert(TBCI_N_PICKED > 0, "P300 needs TBCI_PICK_CHANNELS (the model's channels)");
+    chanPickConfig.n_selected = TBCI_N_PICKED;
+    static const int chs[] = { TBCI_PICK_CHANNELS };
+    for (size_t i = 0; i < TBCI_N_PICKED; i++) chanPickConfig.selected_channels[i] = chs[i];
+    s = chanpick_init(&chanPickNode, &chanPickConfig);
+    if (s != TBCI_OK) {
+        printf("chanpcik_init failed: %d\n", s);
+        return false;
+    }
+
+    /* notch, bandpass, label encoder (binarize_target = true): as in the P300 version */
+    /* factor = nominal_srate / target_srate, derived at init_fn time; resampleConfig needs nothing */
+    s = resample_init(&resampleNode, &resampleConfig);
+    if (s != TBCI_OK) {
+        printf("resample_init failed: %d\n", s);
+        return false;
+    }
+
     notchConfiguration.freq_hz = NOTCH_FREQ;
     notchConfiguration.q_factor = 10.0f;
     notchConfiguration.n_harmonics = 1;
-    notch_init(&notchNode, &notchConfiguration);
+    s = notch_init(&notchNode, &notchConfiguration);
+    if (s != TBCI_OK) { fprintf(stderr, "notch_init failed: %d\n", s); return false; }
 
     bp_configure(&bandpassConfiguration, 1.0f, 15.0f, 3);
-    bp_init(&bandpassNode, &bandpassConfiguration);
+    s = bp_init(&bandpassNode, &bandpassConfiguration);
+    if (s != TBCI_OK) { fprintf(stderr, "bp_init failed: %d\n", s); return false; }
 
     labelEncoderConfiguration.binarize_target = true;
-    TBCI_Status s = le_init(&labelEncoderNode, &labelEncoderConfiguration);
+    s = le_init(&labelEncoderNode, &labelEncoderConfiguration);
     if (s != TBCI_OK) { fprintf(stderr, "LabelEncoder init failed: %d\n", s); return false; }
 
     snprintf(onnxModelConfiguration.model_path, TBCI_ONNX_MAX_PATH_LEN, "%s", TBCI_MODEL_PATH);
@@ -140,10 +186,10 @@ static bool addERPNodesToTinyBCIPipeline(uint8_t channelCount)
     s = onnx_model_init(&onnxModel, &onnxModelConfiguration, &tbciContext);
     if (s != TBCI_OK) { fprintf(stderr, "OnnxModel init failed: %d\n", s); return false; }
 
-    if (onnxModel.input_size != (size_t)channelCount * totalFrames)
+    if (onnxModel.input_size != (size_t)TBCI_EPOCH_CHANNELS(channelCount) * totalFrames)
     {
         fprintf(stderr, "model input %zu does not match %u channels x %zu frames\n",
-                onnxModel.input_size, channelCount, totalFrames);
+                onnxModel.input_size, (unsigned)TBCI_EPOCH_CHANNELS(channelCount), totalFrames);
         return false;
     }
 
@@ -155,6 +201,8 @@ static bool addERPNodesToTinyBCIPipeline(uint8_t channelCount)
     s = tc_init(&trialCycleNode, &trialCycleConfiguration);
     if (s != TBCI_OK) { fprintf(stderr, "TrialCycle init failed: %d\n", s); return false; }
 
+    group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&chanPickNode);
+    group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&resampleNode);
     group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&notchNode);
     group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&bandpassNode);
     group_add_node(&tbciContext.decoder.group,       (TBCI_Node *)&labelEncoderNode);
@@ -170,8 +218,20 @@ static bool addERPNodesToTinyBCIPipeline(uint8_t channelCount)
 static bool addERPFineTuneNodesToTinyBCIPipeline(uint8_t channelCount)
 {
     TBCI_Status s;
+
+    _Static_assert(TBCI_N_PICKED > 0, "P300 needs TBCI_PICK_CHANNELS (the model's channels)");
+    chanPickConfig.n_selected = TBCI_N_PICKED;
+    static const int chs[] = { TBCI_PICK_CHANNELS };
+    for (size_t i = 0; i < TBCI_N_PICKED; i++) chanPickConfig.selected_channels[i] = chs[i];
+    s = chanpick_init(&chanPickNode, &chanPickConfig);
+    if (s != TBCI_OK) {
+        printf("chanpcik_init failed: %d\n", s);
+        return false;
+    }
+
     /* notch, bandpass, label encoder (binarize_target = true): as in the P300 version */
-    s = resample_init(&res_node, &res_config);
+    /* factor = nominal_srate / target_srate, derived at init_fn time; resampleConfig needs nothing */
+    s = resample_init(&resampleNode, &resampleConfig);
     if (s != TBCI_OK) {
         printf("resample_init failed: %d\n", s);
         return false;
@@ -179,10 +239,12 @@ static bool addERPFineTuneNodesToTinyBCIPipeline(uint8_t channelCount)
     notchConfiguration.freq_hz = NOTCH_FREQ;
     notchConfiguration.q_factor = 10.0f;
     notchConfiguration.n_harmonics = 1;
-    notch_init(&notchNode, &notchConfiguration);
+    s = notch_init(&notchNode, &notchConfiguration);
+    if (s != TBCI_OK) { fprintf(stderr, "notch_init failed: %d\n", s); return false; }
 
     bp_configure(&bandpassConfiguration, 1.0f, 15.0f, 3);
-    bp_init(&bandpassNode, &bandpassConfiguration);
+    s = bp_init(&bandpassNode, &bandpassConfiguration);
+    if (s != TBCI_OK) { fprintf(stderr, "bp_init failed: %d\n", s); return false; }
 
     labelEncoderConfiguration.binarize_target = true;
     s = le_init(&labelEncoderNode, &labelEncoderConfiguration);
@@ -198,8 +260,8 @@ static bool addERPFineTuneNodesToTinyBCIPipeline(uint8_t channelCount)
     s = onnx_model_init(&onnxModel, &onnxModelConfiguration, &tbciContext);
     if (s != TBCI_OK) { fprintf(stderr, "backbone init failed: %d\n", s); return false; }
 
-    if (onnxModel.input_size != (size_t)channelCount * totalFrames)
-    { fprintf(stderr, "backbone input %zu does not match %u x %zu\n", onnxModel.input_size, channelCount, totalFrames); return false; }
+    if (onnxModel.input_size != (size_t)TBCI_EPOCH_CHANNELS(channelCount) * totalFrames)
+    { fprintf(stderr, "backbone input %zu does not match %u x %zu\n", onnxModel.input_size, (unsigned)TBCI_EPOCH_CHANNELS(channelCount), totalFrames); return false; }
 
     size_t embedding = onnxModel.output_size;
     if (embedding > TBCI_MAX_SEQ_NEURONS)
@@ -219,7 +281,7 @@ static bool addERPFineTuneNodesToTinyBCIPipeline(uint8_t channelCount)
         .learning_rate  = 0.01f,
         .grad_clip      = 1.0f,
         .weight_decay   = 1e-3f,
-        .pos_weight     = 0.0f,                  /* auto: balances 1 target vs 5 non-targets */
+        .pos_weight     = 0.0f,                  /* auto: n_neg / n_pos, ~9 (1 target per 10 flashes) */
         .fit_epochs     = 30,
         .n_folds        = 5,
         .train_trials   = headTrials,
@@ -238,7 +300,8 @@ static bool addERPFineTuneNodesToTinyBCIPipeline(uint8_t channelCount)
     s = tc_init(&trialCycleNode, &trialCycleConfiguration);
     if (s != TBCI_OK) { fprintf(stderr, "TrialCycle init failed: %d\n", s); return false; }
 
-    group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&res_node);
+    group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&chanPickNode);
+    group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&resampleNode);
     group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&notchNode);
     group_add_node(&tbciContext.preprocessing.group, (TBCI_Node *)&bandpassNode);
     group_add_node(&tbciContext.decoder.group,       (TBCI_Node *)&labelEncoderNode);
@@ -252,17 +315,20 @@ static bool addERPFineTuneNodesToTinyBCIPipeline(uint8_t channelCount)
 # if TBCI_PARADIGM_ID == TBCI_PARADIGM_MI_ID
 static bool addMotorImageryNodesToTinyBCIPipeline(uint8_t channelCount)
 {
+    TBCI_Status s;
     notchConfiguration.freq_hz = NOTCH_FREQ;
     notchConfiguration.q_factor = 10.0f;
     notchConfiguration.n_harmonics = 1;
-    notch_init(&notchNode, &notchConfiguration);
+    s = notch_init(&notchNode, &notchConfiguration);
+    if (s != TBCI_OK) { fprintf(stderr, "notch_init failed: %d\n", s); return false; }
 
     bp_configure(&bandpassConfiguration, 8.0f, 30.0f, 3);   // mu + beta: must match training
-    bp_init(&bandpassNode, &bandpassConfiguration);
+    s = bp_init(&bandpassNode, &bandpassConfiguration);
+    if (s != TBCI_OK) { fprintf(stderr, "bp_init failed: %d\n", s); return false; }
 
     // Only needed if the trigger codes aren't already the class labels 1..N
     labelEncoderConfiguration.binarize_target = false;        // keep every cue class
-    TBCI_Status s = le_init(&labelEncoderNode, &labelEncoderConfiguration);
+    s = le_init(&labelEncoderNode, &labelEncoderConfiguration);
     if (s != TBCI_OK) { fprintf(stderr, "LabelEncoder init failed: %d\n", s); return false; }
 
     snprintf(onnxModelConfiguration.model_path, TBCI_ONNX_MAX_PATH_LEN, "%s", TBCI_MODEL_PATH);
