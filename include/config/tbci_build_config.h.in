@@ -34,6 +34,12 @@
 # define WINDOW_OVERLAP_MS  @TBCI_WINDOW_OVERLAP_MS_EFFECTIVE@
 # define NOTCH_FREQ         ((float)(@TBCI_NOTCH_FREQ@))
 # define EPOCH_CAPACITY     @TBCI_EPOCH_CAPACITY_EFFECTIVE@
+# define TBCI_TARGET_SRATE  @TBCI_TARGET_SRATE_EFFECTIVE@          /* Hz after the resample node; 0 = no resampling */
+# define TBCI_N_PICKED      @TBCI_N_PICKED@          /* channels kept by the pick node; 0 = keep all */
+# define TBCI_PICK_CHANNELS @TBCI_PICK_CHANNELS_C@   /* 0-based headset indices, in the model's order */
+/* What the epochs and the model see, given the headset's channel count and rate */
+# define TBCI_EPOCH_CHANNELS(n_headset) (TBCI_N_PICKED > 0 ? TBCI_N_PICKED : (n_headset))
+# define TBCI_EPOCH_SRATE(fs_headset)   (TBCI_TARGET_SRATE > 0 ? TBCI_TARGET_SRATE : (fs_headset))
 # define TBCI_MODEL_PATH    "@TBCI_MODEL_RELATIVE@"   /* relative to the executable: tbci_resolve_asset_path */
 /* TBCI_WITH_ONNX comes from OnnxRuntime.cmake as a compile definition: test it with #ifdef */
 
