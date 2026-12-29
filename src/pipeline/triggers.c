@@ -17,7 +17,10 @@ uint64_t pushTriggerWithTimestamp(uint16_t value, uint64_t timestamp)
         .code = value,
         .type = TBCI_TRIGGER_DATA
     };
-    in_push_trigger(&tbciInputs, &trigger, &tbciContext);
+    TBCI_Status qs = in_push_trigger(&tbciInputs, &trigger, &tbciContext);
+    if (qs != TBCI_OK)
+        fprintf(stderr, "[trig] push FAILED (status %d), dropped code=%u ts=%" PRIu64 "\n",
+                (int)qs, (unsigned)value, timestamp);
     return timestamp;
 }
 
